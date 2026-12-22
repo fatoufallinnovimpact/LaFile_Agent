@@ -1,0 +1,47 @@
+name: lafile_agent
+description: "La File Agent - Application mobile des agents du Port autonome de Dakar"
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.12.2
+
+dependencies:
+  flutter:
+    sdk: flutter
+  cupertino_icons: ^1.0.8
+  flutter_bloc: ^8.1.5
+  equatable: ^2.0.5
+  flutter_svg: ^2.0.10+1
+  easy_localization: ^3.0.7
+  geolocator: ^13.0.2
+  flutter_map: ^7.0.2
+  latlong2: ^0.9.1
+  image_picker: ^1.1.2
+  camera: ^0.11.0+2
+  mobile_scanner: ^6.0.7
+  firebase_core: ^3.13.0
+  firebase_analytics: ^11.4.5
+  firebase_crashlytics: ^4.3.5
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+  flutter_launcher_icons: ^0.14.3
+
+flutter_launcher_icons:
+  android: true
+  ios: true
+  image_path: "assets/images/lafile_launcher_icon.png"
+  adaptive_icon_background: "#0B2A4A"
+  adaptive_icon_foreground: "assets/images/lafile_launcher_icon.png"
+  min_sdk_android: 21
+  remove_alpha_ios: true
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/icons/
+    - assets/images/
+    - assets/translations/
