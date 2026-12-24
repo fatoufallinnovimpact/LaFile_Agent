@@ -15,7 +15,9 @@ import 'scan_camera_page.dart';
 
 /// Écran Résultat de Scan (Vert = OK, Ambre = Réorienté, Rouge = Refusé).
 class ScanResultPage extends StatefulWidget {
-  const ScanResultPage({super.key});
+  final ScanResultModel? overrideResult;
+
+  const ScanResultPage({super.key, this.overrideResult});
 
   @override
   State<ScanResultPage> createState() => _ScanResultPageState();
@@ -49,7 +51,7 @@ class _ScanResultPageState extends State<ScanResultPage> {
   Widget build(BuildContext context) {
     context.locale;
     final opsState = context.watch<OperationsBloc>().state;
-    final result = opsState.lastScanResult;
+    final result = widget.overrideResult ?? opsState.lastScanResult;
     final authState = context.watch<AuthBloc>().state;
     final agentName = authState is AuthAuthenticated ? authState.user.name : '';
 

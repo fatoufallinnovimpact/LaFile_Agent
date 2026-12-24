@@ -5,155 +5,152 @@ import '../../../../core/utils/app_constants.dart';
 import '../../../../core/utils/app_text_styles.dart';
 import '../../../../core/utils/formatters.dart';
 import '../../../../core/widgets/alert_banner.dart';
+import '../../../../core/widgets/big_button.dart';
 import '../../../../core/widgets/cell_row.dart';
 import '../../../../core/widgets/grouped_card.dart';
 import '../../../../core/widgets/small_button.dart';
 import '../../../../core/widgets/status_chip.dart';
+import '../../../goods/data/models/goods_model.dart';
 import '../../../goods/data/repositories/goods_repository.dart';
+import '../../../goods/domain/bloc/goods_bloc.dart';
 import '../../../operations/data/models/rdv_model.dart';
-import '../../../operations/data/repositories/operations_repository.dart';
-import '../../../operations/domain/bloc/operations_bloc.dart';
 import '../../../scanner/presentation/pages/scan_camera_page.dart';
+import '../../domain/bloc/pickup_bloc.dart';
 
-/// Poste Enlèvement — Camions au chargement et derniers enlèvements.
+/// Poste Enlèvement — connecté à `POST /v1/agents/pickup` et `GET /v1/agents/goods`.
 class PickupPage extends StatelessWidget {
   const PickupPage({super.key});
+
+  void _openPickupScanner(BuildContext context, {String? goodsNumber}) {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => ScanCameraPage(
+          kind: ScanKind.pickup,
+          targetGoodsNumber: goodsNumber,
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     context.locale;
     final goodsRepo = context.read<GoodsRepository>();
-    final opsRepo = context.read<OperationsRepository>();
+    final goodsState = context.watch<GoodsBloc>().state;
+    final pickupState = context.watch<PickupBloc>().state;
 
-    return BlocBuilder<OperationsBloc, OperationsState>(
-      builder: (context, state) {
-        final loadingList = state.rdvs
-            .where((r) =>
-                r.status == RdvStatus.entre || r.status == RdvStatus.chargement)
-            .toList();
+    final readyGoods = goodsState.items
+        .where((g) => g.status == GoodsStatus.prete)
+        .toList();
+    final recentPickups = pickupState.recentPickups;
 
-        final recentDone = state.rdvs
-            .where((r) => r.pickedAtMinutes != null)
-            .toList()
-          ..sort((a, b) =>
-              (b.pickedAtMinutes ?? 0).compareTo(a.pickedAtMinutes ?? 0));
-        final latest = recentDone.take(6).toList();
-
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            AlertBanner(
-              tone: BannerTone.info,
-              svgIconPath: AppConstants.icInfo,
-              text: 'pickup.banner'.tr(),
-            ),
-            GroupTitle(
-              'pickup.trucks_loading'
-                  .tr(namedArgs: {'count': '${loadingList.length}'}),
-            ),
-            GroupedCard(
-              children: loadingList.isEmpty
-                  ? [
-                      CellRow(
-                        child: Text(
-                          'pickup.no_trucks_loading'.tr(),
-                          style: AppTextStyles.cellSubtitle,
-                        ),
-                      ),
-                    ]
-                  : loadingList.map((r) {
-                      final place = r.goodsId != null
-                          ? goodsRepo
-                              .describePlace(goodsRepo.getById(r.goodsId))
-                          : r.type == 'vide_retour'
-                              ? 'pickup.empty_area'.tr()
-                              : 'pickup.no_position'.tr();
-                      final since = r.loadStartMinutes != null
-                          ? ', ${'pickup.since'.tr(namedArgs: {'duration': Formatters.formatDuration(state.nowMinutes - r.loadStartMinutes!)})}'
-                          : '';
-                      return CellRow(
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    '${r.truckPlate}, ${opsRepo.goodsLabelFor(r)}',
-                                    style: AppTextStyles.cellTitle,
-                                  ),
-                                  const SizedBox(height: 2),
-                                  Text(
-                                    '${r.id}, ${Formatters.formatOpLabel(r.type)}, $place$since',
-                                    style: AppTextStyles.cellSubtitle,
-                                  ),
-                                ],
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        AlertBanner(
+          tone: BannerTone.info,
+          svgIconPath: AppConstants.icInfo,
+          text: 'pickup.banner'.tr(),
+        ),
+        BigButton(
+          label: 'scanner.kind_pickup'.tr(),
+          svgIconPath: AppConstants.icScan,
+          variant: BigButtonVariant.primary,
+          onPressed: () => _openPickupScanner(context),
+        ),
+        GroupTitle(
+          'pickup.trucks_loading'
+              .tr(namedArgs: {'count': '${readyGoods.length}'}),
+        ),
+        GroupedCard(
+          children: readyGoods.isEmpty
+              ? [
+                  CellRow(
+                    child: Text(
+                      'pickup.no_trucks_loading'.tr(),
+                      style: AppTextStyles.cellSubtitle,
+                    ),
+                  ),
+                ]
+              : readyGoods.map((g) {
+                  final place = goodsRepo.describePlace(g);
+                  return CellRow(
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                g.number,
+                                style: AppTextStyles.cellTitle,
                               ),
-                            ),
-                            const SizedBox(width: AppConstants.spacingSm),
-                            if (r.status == RdvStatus.chargement)
-                              SmallButton(
-                                label: 'common.scan'.tr(),
-                                variant: SmallButtonVariant.primary,
-                                onPressed: () {
-                                  Navigator.of(context).push(
-                                    MaterialPageRoute(
-                                      builder: (_) => ScanCameraPage(
-                                        kind: ScanKind.pickup,
-                                        targetRdv: r,
-                                      ),
-                                    ),
-                                  );
-                                },
-                              )
-                            else
-                              StatusChip.fromRdvStatus(r.status),
-                          ],
-                        ),
-                      );
-                    }).toList(),
-            ),
-            GroupTitle('pickup.recent_pickups'.tr()),
-            GroupedCard(
-              children: latest.isEmpty
-                  ? [
-                      CellRow(
-                        child: Text(
-                          'common.none'.tr(),
-                          style: AppTextStyles.cellSubtitle,
-                        ),
-                      ),
-                    ]
-                  : latest.map((r) {
-                      return CellRow(
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    opsRepo.goodsLabelFor(r),
-                                    style: AppTextStyles.cellTitle,
-                                  ),
-                                  const SizedBox(height: 2),
-                                  Text(
-                                    '${r.id}, ${Formatters.formatHhMm(r.pickedAtMinutes!)}',
-                                    style: AppTextStyles.cellSubtitle,
-                                  ),
-                                ],
+                              const SizedBox(height: 2),
+                              Text(
+                                '${g.bl.isNotEmpty ? '${g.bl}, ' : ''}$place',
+                                style: AppTextStyles.cellSubtitle,
                               ),
-                            ),
-                            const SizedBox(width: AppConstants.spacingSm),
-                            StatusChip.fromRdvStatus(r.status),
-                          ],
+                            ],
+                          ),
                         ),
-                      );
-                    }).toList(),
-            ),
-          ],
-        );
-      },
+                        const SizedBox(width: AppConstants.spacingSm),
+                        SmallButton(
+                          label: 'common.scan'.tr(),
+                          variant: SmallButtonVariant.primary,
+                          onPressed: () => _openPickupScanner(
+                            context,
+                            goodsNumber: g.number,
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                }).toList(),
+        ),
+        GroupTitle('pickup.recent_pickups'.tr()),
+        GroupedCard(
+          children: recentPickups.isEmpty
+              ? [
+                  CellRow(
+                    child: Text(
+                      'common.none'.tr(),
+                      style: AppTextStyles.cellSubtitle,
+                    ),
+                  ),
+                ]
+              : recentPickups.map((item) {
+                  return CellRow(
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                item.label,
+                                style: AppTextStyles.cellTitle,
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                '${Formatters.formatHhMm(item.timeMinutes)}${item.detail.isNotEmpty ? ' · ${item.detail}' : ''}',
+                                style: AppTextStyles.cellSubtitle,
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: AppConstants.spacingSm),
+                        StatusChip(
+                          label: item.ok
+                              ? 'goods.status_picked'.tr()
+                              : 'scanner.refused'.tr(),
+                          tone: item.ok ? ChipTone.green : ChipTone.red,
+                        ),
+                      ],
+                    ),
+                  );
+                }).toList(),
+        ),
+      ],
     );
   }
 }

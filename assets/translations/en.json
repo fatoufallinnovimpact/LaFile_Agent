@@ -62,7 +62,8 @@
     "err_wrong_pin_one": "Incorrect PIN. 1 attempt remaining.",
     "err_wrong_pin_many": "Incorrect PIN. {count} attempts remaining.",
     "err_wrong_temp_code": "Incorrect temporary code.",
-    "err_no_temp_code": "No active temporary code for this account."
+    "err_no_temp_code": "No active temporary code for this account.",
+    "session_expired": "Your session has expired. Please sign in again."
   },
   "nav": {
     "goods": "Cargo",
@@ -87,6 +88,9 @@
     "group_pending": "To prepare",
     "group_ready": "Ready for pickup",
     "group_picked": "Picked up today",
+    "empty_pending": "No cargo to prepare.",
+    "empty_ready": "No cargo ready for pickup.",
+    "empty_picked": "No cargo picked up today.",
     "dangerous": "Hazardous cargo",
     "terminal": "Terminal",
     "company": "Shipping line",
@@ -139,7 +143,14 @@
     "empty_zone": "Zone is empty.",
     "slot_time": "slot {time}",
     "arrived_at": "arrived at {time}",
-    "towards_gate": "to {gate}"
+    "towards_gate": "to {gate}",
+    "recent_passages": "Recent passages ({count})",
+    "no_passages": "No passages recorded.",
+    "entry_label": "Entry",
+    "exit_label": "Exit",
+    "no_active_zone": "No active zone found for this account.",
+    "scan_error": "Unable to submit scan. Check your connection.",
+    "scanning_in_progress": "Validating scan..."
   },
   "pickup": {
     "banner": "Scan the driver's QR code at loading. Cargo status changes to \"picked up\" with timestamp and your name.",

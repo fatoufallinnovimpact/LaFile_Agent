@@ -32,9 +32,9 @@ class GoodsZoneUpdated extends GoodsEvent {
 
 class GoodsGpsRecorded extends GoodsEvent {
   final String goodsId;
-  final GpsPoint? point;
+  final GpsPoint point;
 
-  const GoodsGpsRecorded(this.goodsId, {this.point});
+  const GoodsGpsRecorded(this.goodsId, {required this.point});
 
   @override
   List<Object?> get props => [goodsId, point];
@@ -52,15 +52,21 @@ class GoodsStatusUpdated extends GoodsEvent {
 
 class GoodsPhotoAttached extends GoodsEvent {
   final String goodsId;
-  final String? photoPath;
+  final String photoPath;
+  final String? rendezVous;
   final int? recordedAtMinutes;
 
   const GoodsPhotoAttached(
     this.goodsId, {
-    this.photoPath,
+    required this.photoPath,
+    this.rendezVous,
     this.recordedAtMinutes,
   });
 
   @override
-  List<Object?> get props => [goodsId, photoPath, recordedAtMinutes];
+  List<Object?> get props => [goodsId, photoPath, rendezVous, recordedAtMinutes];
+}
+
+class GoodsReset extends GoodsEvent {
+  const GoodsReset();
 }

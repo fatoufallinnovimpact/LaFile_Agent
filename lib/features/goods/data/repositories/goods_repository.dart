@@ -1,206 +1,84 @@
+import 'dart:math';
+import 'package:dio/dio.dart';
+import '../../../../core/network/api_client.dart';
+import '../../../../core/network/api_endpoints.dart';
 import '../models/goods_model.dart';
 
-/// Repository des marchandises, terminaux et zones de stockage.
+/// Repository Marchandises connecté aux endpoints réels :
+/// - `GET /v1/agents/references` (aires de stockage & terminaux)
+/// - `GET /v1/agents/goods?q=...`
+/// - `PATCH /v1/agents/goods/{id}`
+/// - `POST /v1/agents/photos` (multipart/form-data)
 class GoodsRepository {
-  GoodsRepository() : _items = _seedGoods();
+  GoodsRepository({required this.apiClient});
 
-  final List<GoodsModel> _items;
+  final ApiClient apiClient;
+  final Random _random = Random();
 
-  final List<TerminalInfo> terminals = const [
-    TerminalInfo(
-      id: 'TAC',
-      name: 'Terminal à conteneurs',
-      operatorName: 'DP World Dakar',
-      defaultPosMode: 'zone',
-    ),
-    TerminalInfo(
-      id: 'TR',
-      name: 'Terminal roulier',
-      operatorName: 'Dakar Terminal',
-      defaultPosMode: 'gps',
-    ),
-  ];
+  List<TerminalInfo> _terminals = const [];
+  List<GoodsZone> _goodsZones = const [];
+  List<GoodsModel> _items = const [];
 
-  final List<GoodsZone> goodsZones = const [
-    GoodsZone(id: 'A1', terminalId: 'TAC', name: 'Bloc A1'),
-    GoodsZone(id: 'A2', terminalId: 'TAC', name: 'Bloc A2'),
-    GoodsZone(id: 'A3', terminalId: 'TAC', name: 'Bloc A3'),
-    GoodsZone(id: 'B1', terminalId: 'TAC', name: 'Bloc B1'),
-    GoodsZone(id: 'B2', terminalId: 'TAC', name: 'Bloc B2'),
-    GoodsZone(id: 'RF', terminalId: 'TAC', name: 'Aire frigorifique'),
-    GoodsZone(id: 'VD', terminalId: 'TAC', name: 'Aire des vides'),
-    GoodsZone(id: 'R1', terminalId: 'TR', name: 'Parc R1'),
-    GoodsZone(id: 'R2', terminalId: 'TR', name: 'Parc R2'),
-  ];
+  List<TerminalInfo> get terminals => _terminals;
+  List<GoodsZone> get goodsZones => _goodsZones;
 
-  static List<GoodsModel> _seedGoods() => [
-        const GoodsModel(
-          id: 'G1',
-          kind: 'Conteneur',
-          number: 'MSCU 482913-6',
-          size: '40',
-          ctype: 'Sec',
-          plomb: 'PL486419',
-          bl: 'MEDU 41829507',
-          navire: 'MSC Tamara',
-          cie: 'MSC',
-          poids: 24.6,
-          terminalId: 'TAC',
-          zoneId: 'A2',
-          status: GoodsStatus.prete,
-        ),
-        const GoodsModel(
-          id: 'G2',
-          kind: 'Conteneur',
-          number: 'CMAU 771204-3',
-          size: '40',
-          ctype: 'Sec',
-          plomb: 'PL486550',
-          bl: 'CMDU 77015234',
-          navire: 'CMA CGM Kribi',
-          cie: 'CMA CGM',
-          poids: 27.1,
-          terminalId: 'TAC',
-          zoneId: 'B1',
-          status: GoodsStatus.prete,
-        ),
-        const GoodsModel(
-          id: 'G3',
-          kind: 'Conteneur',
-          number: 'MAEU 610448-1',
-          size: '20',
-          ctype: 'Sec',
-          plomb: 'PL486681',
-          bl: 'MAEU 23991048',
-          navire: 'Maersk Dakar',
-          cie: 'Maersk',
-          poids: 18.3,
-          terminalId: 'TAC',
-          zoneId: 'A1',
-          status: GoodsStatus.prete,
-        ),
-        const GoodsModel(
-          id: 'G5',
-          kind: 'Conteneur',
-          number: 'MSCU 330671-9',
-          size: '40',
-          ctype: 'Sec',
-          plomb: 'PL486943',
-          bl: 'MEDU 41760215',
-          navire: 'MSC Tamara',
-          cie: 'MSC',
-          poids: 26.0,
-          terminalId: 'TAC',
-          zoneId: 'A3',
-          status: GoodsStatus.prete,
-        ),
-        const GoodsModel(
-          id: 'G6',
-          kind: 'Conteneur',
-          number: 'HLXU 205566-2',
-          size: '40',
-          ctype: 'Frigorifique',
-          plomb: 'PL487074',
-          bl: 'HLCU 55120397',
-          navire: 'Hapag Express',
-          cie: 'Hapag-Lloyd',
-          poids: 22.4,
-          terminalId: 'TAC',
-          zoneId: 'RF',
-          status: GoodsStatus.prete,
-        ),
-        const GoodsModel(
-          id: 'G8',
-          kind: 'Conteneur',
-          number: 'CMAU 518392-0',
-          size: '40',
-          ctype: 'Sec',
-          plomb: 'PL487336',
-          bl: 'CMDU 77102288',
-          navire: 'CMA CGM Kribi',
-          cie: 'CMA CGM',
-          poids: 25.7,
-          terminalId: 'TAC',
-          zoneId: 'B2',
-          status: GoodsStatus.prete,
-          dangereux: true,
-        ),
-        const GoodsModel(
-          id: 'G9',
-          kind: 'Véhicules',
-          number: 'Lot de 6 véhicules',
-          size: '',
-          ctype: 'Roulant',
-          plomb: 'PL487467',
-          bl: 'GRIM 2026-3381',
-          navire: 'Grande Dakar',
-          cie: 'Grimaldi',
-          poids: 9.8,
-          terminalId: 'TR',
-          zoneId: 'R1',
-          status: GoodsStatus.prete,
-        ),
-        const GoodsModel(
-          id: 'GA',
-          kind: 'Conteneur',
-          number: 'MAEU 702215-5',
-          size: '40',
-          ctype: 'Sec',
-          plomb: 'PL488515',
-          bl: 'MAEU 24007731',
-          navire: 'Maersk Dakar',
-          cie: 'Maersk',
-          poids: 23.9,
-          terminalId: 'TAC',
-          zoneId: 'A2',
-          status: GoodsStatus.attente,
-        ),
-        const GoodsModel(
-          id: 'GD',
-          kind: 'Conteneur',
-          number: 'MSCU 119054-4',
-          size: '20',
-          ctype: 'Sec',
-          plomb: 'PL488908',
-          bl: 'MEDU 41552870',
-          navire: 'MSC Tamara',
-          cie: 'MSC',
-          poids: 14.2,
-          terminalId: 'TAC',
-          zoneId: 'A1',
-          status: GoodsStatus.enlevee,
-        ),
-        const GoodsModel(
-          id: 'GF',
-          kind: 'Conteneur',
-          number: 'CMAU 640187-2',
-          size: '40',
-          ctype: 'Sec',
-          plomb: 'PL489170',
-          bl: 'CMDU 77155410',
-          navire: 'CMA CGM Kribi',
-          cie: 'CMA CGM',
-          poids: 26.8,
-          terminalId: 'TAC',
-          zoneId: 'B1',
-          status: GoodsStatus.attente,
-        ),
-        const GoodsModel(
-          id: 'GG',
-          kind: 'Conteneur',
-          number: 'HLXU 330918-7',
-          size: '40',
-          ctype: 'Sec',
-          plomb: 'PL489301',
-          bl: 'HLCU 55187733',
-          navire: 'Hapag Express',
-          cie: 'Hapag-Lloyd',
-          poids: 21.0,
-          terminalId: 'TAC',
-          zoneId: null,
-          status: GoodsStatus.attente,
-        ),
-      ];
+  String _generateIdempotencyKey() {
+    final ts = DateTime.now().microsecondsSinceEpoch;
+    final rand = _random.nextInt(999999).toString().padLeft(6, '0');
+    return 'photo-$ts-$rand';
+  }
+
+  /// Charge les aires de stockage et terminaux depuis `GET /v1/agents/references`.
+  Future<void> fetchReferences() async {
+    final data = await apiClient.get(ApiEndpoints.agentReferences);
+
+    final rawTerminals = data['terminaux'] ?? data['terminals'] ?? const [];
+    if (rawTerminals is List) {
+      _terminals = rawTerminals
+          .whereType<Map>()
+          .map((e) => TerminalInfo.fromJson(Map<String, dynamic>.from(e)))
+          .toList();
+    }
+
+    final rawAires = data['aires'] ??
+        data['airesStockage'] ??
+        data['zonesStockage'] ??
+        data['zones'] ??
+        const [];
+    if (rawAires is List) {
+      _goodsZones = rawAires
+          .whereType<Map>()
+          .map((e) => GoodsZone.fromJson(Map<String, dynamic>.from(e)))
+          .toList();
+    }
+  }
+
+  /// Recherche / liste les marchandises depuis `GET /v1/agents/goods?q=...`.
+  Future<List<GoodsModel>> searchGoods(String query) async {
+    final trimmed = query.trim();
+    final raw = await apiClient.getRaw(
+      ApiEndpoints.agentGoods,
+      queryParameters: trimmed.isNotEmpty ? {'q': trimmed} : {'q': ''},
+    );
+
+    List<dynamic> rawList = const [];
+    if (raw is List) {
+      rawList = raw;
+    } else if (raw is Map) {
+      final candidate = raw['marchandises'] ??
+          raw['items'] ??
+          raw['data'] ??
+          raw['resultats'] ??
+          const [];
+      if (candidate is List) rawList = candidate;
+    }
+
+    _items = rawList
+        .whereType<Map>()
+        .map((e) => GoodsModel.fromJson(Map<String, dynamic>.from(e)))
+        .toList();
+    return List.unmodifiable(_items);
+  }
 
   List<GoodsModel> getAll() => List.unmodifiable(_items);
 
@@ -212,16 +90,32 @@ class GoodsRepository {
     return null;
   }
 
-  TerminalInfo terminalById(String id) =>
-      terminals.firstWhere((t) => t.id == id, orElse: () => terminals.first);
+  TerminalInfo terminalById(String id, {String fallbackName = ''}) {
+    for (final t in _terminals) {
+      if (t.id == id) return t;
+    }
+    return TerminalInfo(
+      id: id,
+      name: fallbackName.isNotEmpty ? fallbackName : id,
+      operatorName: '',
+      defaultPosMode: 'zone',
+    );
+  }
 
-  List<GoodsZone> zonesForTerminal(String terminalId) =>
-      goodsZones.where((z) => z.terminalId == terminalId).toList();
+  List<GoodsZone> zonesForTerminal(String terminalId) {
+    final matching = _goodsZones
+        .where((z) => z.terminalId.isEmpty || z.terminalId == terminalId)
+        .toList();
+    return matching.isNotEmpty ? matching : _goodsZones;
+  }
 
   String describePlace(GoodsModel? g) {
     if (g == null) return 'Position non renseignée';
+    if (g.zoneName != null && g.zoneName!.isNotEmpty) {
+      return '${g.zoneName}${g.gps != null ? ' (point GPS)' : ''}';
+    }
     if (g.zoneId != null) {
-      final zn = goodsZones.firstWhere(
+      final zn = _goodsZones.firstWhere(
         (z) => z.id == g.zoneId,
         orElse: () =>
             GoodsZone(id: g.zoneId!, terminalId: g.terminalId, name: g.zoneId!),
@@ -234,54 +128,95 @@ class GoodsRepository {
     return 'Position non renseignée';
   }
 
-  GoodsModel updateZone(String goodsId, String zoneId) {
-    final idx = _items.indexWhere((g) => g.id == goodsId);
-    final updated = _items[idx].copyWith(zoneId: zoneId);
-    _items[idx] = updated;
-    return updated;
-  }
-
-  GoodsModel recordGps(
-    String goodsId, {
-    GpsPoint? point,
-    int? nowMinutes,
-  }) {
-    final idx = _items.indexWhere((g) => g.id == goodsId);
-    final now = DateTime.now();
-    final mins = nowMinutes ?? (now.hour * 60 + now.minute);
-    final k = goodsId.codeUnitAt(goodsId.length - 1) % 10;
-    final resolvedPoint = point ??
-        GpsPoint(
-          lat: (14.6801 + k * 0.00037).toStringAsFixed(5),
-          lon: (-17.4262 - k * 0.00041).toStringAsFixed(5),
-          accuracyMeters: 4 + (k % 5),
-          recordedAtMinutes: mins,
-        );
-    final updated = _items[idx].copyWith(gps: resolvedPoint);
-    _items[idx] = updated;
-    return updated;
-  }
-
-  GoodsModel updateStatus(String goodsId, GoodsStatus status) {
-    final idx = _items.indexWhere((g) => g.id == goodsId);
-    final updated = _items[idx].copyWith(status: status);
-    _items[idx] = updated;
-    return updated;
-  }
-
-  GoodsModel attachPhoto(
-    String goodsId, {
-    String? photoPath,
-    int? nowMinutes,
-  }) {
-    final idx = _items.indexWhere((g) => g.id == goodsId);
-    final now = DateTime.now();
-    final mins = nowMinutes ?? (now.hour * 60 + now.minute);
-    final updated = _items[idx].copyWith(
-      photoAtMinutes: mins,
-      photoPath: photoPath,
+  /// Met à jour l'aire/zone de la marchandise via `PATCH /v1/agents/goods/{id}`.
+  Future<List<GoodsModel>> updateZone(String goodsId, String zoneId) async {
+    await apiClient.patch(
+      ApiEndpoints.agentGoodsById(goodsId),
+      data: {'aireId': zoneId, 'zoneId': zoneId},
     );
-    _items[idx] = updated;
-    return updated;
+    final zone = _goodsZones.where((z) => z.id == zoneId).firstOrNull;
+    _replaceLocal(
+      goodsId,
+      (g) => g.copyWith(zoneId: zoneId, zoneName: zone?.name),
+    );
+    return getAll();
+  }
+
+  /// Enregistre le point GPS exact via `PATCH /v1/agents/goods/{id}`.
+  Future<List<GoodsModel>> recordGps(
+    String goodsId, {
+    required GpsPoint point,
+  }) async {
+    await apiClient.patch(
+      ApiEndpoints.agentGoodsById(goodsId),
+      data: {
+        'latitude': double.tryParse(point.lat),
+        'longitude': double.tryParse(point.lon),
+        'precision': point.accuracyMeters,
+      },
+    );
+    _replaceLocal(goodsId, (g) => g.copyWith(gps: point));
+    return getAll();
+  }
+
+  /// Met à jour le statut (`en_attente` / `prete`) via `PATCH /v1/agents/goods/{id}`.
+  Future<List<GoodsModel>> updateStatus(
+    String goodsId,
+    GoodsStatus status,
+  ) async {
+    await apiClient.patch(
+      ApiEndpoints.agentGoodsById(goodsId),
+      data: {'statut': status.apiValue},
+    );
+    _replaceLocal(goodsId, (g) => g.copyWith(status: status));
+    return getAll();
+  }
+
+  /// Téléverse la vraie photo prise via `POST /v1/agents/photos` (`multipart/form-data`).
+  Future<List<GoodsModel>> uploadPhoto({
+    required String goodsId,
+    required String photoPath,
+    String? rendezVous,
+    String motif = 'litige',
+    int? nowMinutes,
+  }) async {
+    final idempotencyKey = _generateIdempotencyKey();
+    final formData = FormData.fromMap({
+      'fichier': await MultipartFile.fromFile(photoPath),
+      'marchandiseId': goodsId,
+      if (rendezVous != null && rendezVous.isNotEmpty) 'rendezVous': rendezVous,
+      'motif': motif,
+    });
+
+    await apiClient.postMultipart(
+      ApiEndpoints.agentPhotos,
+      formData: formData,
+      headers: {
+        'Idempotency-Key': idempotencyKey,
+        'idempotency-key': idempotencyKey,
+      },
+    );
+
+    final now = DateTime.now();
+    final mins = nowMinutes ?? (now.hour * 60 + now.minute);
+    _replaceLocal(
+      goodsId,
+      (g) => g.copyWith(photoAtMinutes: mins, photoPath: photoPath),
+    );
+    return getAll();
+  }
+
+  void clear() {
+    _items = const [];
+    _goodsZones = const [];
+    _terminals = const [];
+  }
+
+  void _replaceLocal(String goodsId, GoodsModel Function(GoodsModel) updater) {
+    final idx = _items.indexWhere((g) => g.id == goodsId);
+    if (idx < 0) return;
+    final copy = List<GoodsModel>.of(_items);
+    copy[idx] = updater(copy[idx]);
+    _items = copy;
   }
 }

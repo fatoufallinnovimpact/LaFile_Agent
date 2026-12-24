@@ -74,6 +74,7 @@ class _LoginPinPageState extends State<LoginPinPage> {
                 final activeUser =
                     state is AuthPinRequired ? state.user : widget.user;
                 final error = state is AuthPinRequired ? state.error : null;
+                final isLoading = state is AuthPinRequired && state.isLoading;
 
                 return Column(
                   children: [
@@ -99,10 +100,29 @@ class _LoginPinPageState extends State<LoginPinPage> {
                         style: AppTextStyles.authError,
                       ),
                     ],
-                    PinIndicator(filledCount: _pinBuf.length),
-                    PinKeyboard(
-                      onDigit: (d) => _onDigit(d, activeUser),
-                      onDelete: _onDelete,
+                    if (isLoading)
+                      const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 20),
+                        child: SizedBox(
+                          width: 24,
+                          height: 24,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2.5,
+                            color: AppColors.navy,
+                          ),
+                        ),
+                      )
+                    else
+                      PinIndicator(filledCount: _pinBuf.length),
+                    IgnorePointer(
+                      ignoring: isLoading,
+                      child: Opacity(
+                        opacity: isLoading ? 0.5 : 1.0,
+                        child: PinKeyboard(
+                          onDigit: (d) => _onDigit(d, activeUser),
+                          onDelete: _onDelete,
+                        ),
+                      ),
                     ),
                     const SizedBox(height: 10),
                     Padding(

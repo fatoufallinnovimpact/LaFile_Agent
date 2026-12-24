@@ -62,7 +62,8 @@
     "err_wrong_pin_one": "Code incorrect. Il vous reste 1 essai.",
     "err_wrong_pin_many": "Code incorrect. Il vous reste {count} essais.",
     "err_wrong_temp_code": "Code provisoire incorrect.",
-    "err_no_temp_code": "Aucun code provisoire en cours pour ce compte."
+    "err_no_temp_code": "Aucun code provisoire en cours pour ce compte.",
+    "session_expired": "Votre session a expiré. Veuillez vous reconnecter."
   },
   "nav": {
     "goods": "Marchandises",
@@ -87,6 +88,9 @@
     "group_pending": "À préparer",
     "group_ready": "Prêtes à enlever",
     "group_picked": "Enlevées aujourd’hui",
+    "empty_pending": "Aucune marchandise à préparer.",
+    "empty_ready": "Aucune marchandise prête à enlever.",
+    "empty_picked": "Aucune marchandise enlevée aujourd’hui.",
     "dangerous": "Marchandise dangereuse",
     "terminal": "Terminal",
     "company": "Compagnie",
@@ -139,7 +143,14 @@
     "empty_zone": "Zone vide.",
     "slot_time": "passage {time}",
     "arrived_at": "arrivé à {time}",
-    "towards_gate": "vers {gate}"
+    "towards_gate": "vers {gate}",
+    "recent_passages": "Derniers passages ({count})",
+    "no_passages": "Aucun passage enregistré.",
+    "entry_label": "Entrée",
+    "exit_label": "Sortie",
+    "no_active_zone": "Aucune zone active trouvée pour ce compte.",
+    "scan_error": "Impossible d’enregistrer le scan. Vérifiez votre connexion.",
+    "scanning_in_progress": "Validation du scan en cours..."
   },
   "pickup": {
     "banner": "Scannez le QR code du chauffeur au chargement. La marchandise passe à « enlevée » avec l’heure et votre nom.",

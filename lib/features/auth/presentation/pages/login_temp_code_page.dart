@@ -48,10 +48,13 @@ class _LoginTempCodePageState extends State<LoginTempCodePage> {
   Widget build(BuildContext context) {
     return BlocListener<AuthBloc, AuthState>(
       listener: (context, state) {
-        if (state is AuthCreatePinRequired) {
+        if (state is AuthCreatePinRequired && !state.isLoading && state.error == null) {
           Navigator.of(context).pushReplacement(
             MaterialPageRoute(
-              builder: (_) => LoginCreatePinPage(user: state.user),
+              builder: (_) => LoginCreatePinPage(
+                user: state.user,
+                temporaryCode: state.temporaryCode,
+              ),
             ),
           );
         }
@@ -72,6 +75,8 @@ class _LoginTempCodePageState extends State<LoginTempCodePage> {
                     state is AuthTempCodeRequired ? state.user : widget.user;
                 final error =
                     state is AuthTempCodeRequired ? state.error : null;
+                final isLoading =
+                    state is AuthTempCodeRequired && state.isLoading;
 
                 return Column(
                   children: [
@@ -96,10 +101,29 @@ class _LoginTempCodePageState extends State<LoginTempCodePage> {
                         style: AppTextStyles.authError,
                       ),
                     ],
-                    PinIndicator(filledCount: _pinBuf.length),
-                    PinKeyboard(
-                      onDigit: (d) => _onDigit(d, activeUser),
-                      onDelete: _onDelete,
+                    if (isLoading)
+                      const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 20),
+                        child: SizedBox(
+                          width: 24,
+                          height: 24,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2.5,
+                            color: AppColors.navy,
+                          ),
+                        ),
+                      )
+                    else
+                      PinIndicator(filledCount: _pinBuf.length),
+                    IgnorePointer(
+                      ignoring: isLoading,
+                      child: Opacity(
+                        opacity: isLoading ? 0.5 : 1.0,
+                        child: PinKeyboard(
+                          onDigit: (d) => _onDigit(d, activeUser),
+                          onDelete: _onDelete,
+                        ),
+                      ),
                     ),
                     const SizedBox(height: 10),
                     Align(

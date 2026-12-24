@@ -7,6 +7,10 @@ abstract class OperationsEvent extends Equatable {
   List<Object?> get props => [];
 }
 
+class OperationsRefreshed extends OperationsEvent {
+  const OperationsRefreshed();
+}
+
 class OperationsZoneEntryScanned extends OperationsEvent {
   final RdvModel rdv;
 

@@ -15,6 +15,7 @@ class OperationsBloc extends Bloc<OperationsEvent, OperationsState> {
           balisePost: repository.balisePost,
           nowMinutes: repository.nowMinutes,
         )) {
+    on<OperationsRefreshed>(_onRefreshed);
     on<OperationsZoneEntryScanned>(_onZoneEntryScanned);
     on<OperationsPlateEntrySubmitted>(_onPlateEntrySubmitted);
     on<OperationsZoneExitScanned>(_onZoneExitScanned);
@@ -25,6 +26,13 @@ class OperationsBloc extends Bloc<OperationsEvent, OperationsState> {
   }
 
   final OperationsRepository _repository;
+
+  void _onRefreshed(
+    OperationsRefreshed event,
+    Emitter<OperationsState> emit,
+  ) {
+    emit(state.copyWith(rdvs: _repository.getAll()));
+  }
 
   void _onZoneEntryScanned(
     OperationsZoneEntryScanned event,

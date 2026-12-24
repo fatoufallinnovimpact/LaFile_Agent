@@ -13,8 +13,13 @@ import '../widgets/pin_keyboard.dart';
 /// Page 4 — Connexion Agent : choix et confirmation du nouveau code à 6 chiffres.
 class LoginCreatePinPage extends StatefulWidget {
   final AgentUserModel user;
+  final String temporaryCode;
 
-  const LoginCreatePinPage({super.key, required this.user});
+  const LoginCreatePinPage({
+    super.key,
+    required this.user,
+    required this.temporaryCode,
+  });
 
   @override
   State<LoginCreatePinPage> createState() => _LoginCreatePinPageState();
@@ -23,7 +28,7 @@ class LoginCreatePinPage extends StatefulWidget {
 class _LoginCreatePinPageState extends State<LoginCreatePinPage> {
   String _pinBuf = '';
   String? _firstPin;
-  String? _error;
+  String? _localError;
 
   bool get _isConfirming => _firstPin != null;
 
@@ -31,7 +36,7 @@ class _LoginCreatePinPageState extends State<LoginCreatePinPage> {
     if (_pinBuf.length >= AppConstants.agentPinLength) return;
     setState(() {
       _pinBuf += digit;
-      if (_pinBuf.length == 1) _error = null;
+      if (_pinBuf.length == 1) _localError = null;
     });
     if (_pinBuf.length == AppConstants.agentPinLength) {
       _handleComplete(_pinBuf);
@@ -47,12 +52,12 @@ class _LoginCreatePinPageState extends State<LoginCreatePinPage> {
     setState(() => _pinBuf = '');
     if (!_isConfirming) {
       if (RegExp(r'^(\d)\1+$').hasMatch(value)) {
-        setState(() => _error = 'auth.pin_same_digits_error'.tr());
+        setState(() => _localError = 'auth.pin_same_digits_error'.tr());
         return;
       }
       setState(() {
         _firstPin = value;
-        _error = null;
+        _localError = null;
       });
       return;
     }
@@ -60,13 +65,17 @@ class _LoginCreatePinPageState extends State<LoginCreatePinPage> {
     if (value != _firstPin) {
       setState(() {
         _firstPin = null;
-        _error = 'auth.pin_mismatch_error'.tr();
+        _localError = 'auth.pin_mismatch_error'.tr();
       });
       return;
     }
 
     context.read<AuthBloc>().add(
-          AuthNewPinCreated(user: widget.user, newPin: value),
+          AuthNewPinCreated(
+            user: widget.user,
+            temporaryCode: widget.temporaryCode,
+            newPin: value,
+          ),
         );
   }
 
@@ -88,36 +97,68 @@ class _LoginCreatePinPageState extends State<LoginCreatePinPage> {
               AppConstants.spacingLg,
               AppConstants.spacingXl,
             ),
-            child: Column(
-              children: [
-                const AppAgentLogo(size: AppConstants.logoSizePin),
-                const SizedBox(height: 14),
-                Text(
-                  _isConfirming
-                      ? 'auth.confirm_pin_title'.tr()
-                      : 'auth.create_pin_title'.tr(),
-                  textAlign: TextAlign.center,
-                  style: AppTextStyles.mTitle,
-                ),
-                const SizedBox(height: AppConstants.spacingXs),
-                Text(
-                  _isConfirming
-                      ? 'auth.confirm_pin_subtitle'.tr()
-                      : 'auth.create_pin_subtitle'.tr(),
-                  textAlign: TextAlign.center,
-                  style: AppTextStyles.mSub,
-                ),
-                if (_error != null) ...[
-                  const SizedBox(height: AppConstants.spacingMd),
-                  Text(
-                    _error!,
-                    textAlign: TextAlign.center,
-                    style: AppTextStyles.authError,
-                  ),
-                ],
-                PinIndicator(filledCount: _pinBuf.length),
-                PinKeyboard(onDigit: _onDigit, onDelete: _onDelete),
-              ],
+            child: BlocBuilder<AuthBloc, AuthState>(
+              builder: (context, state) {
+                final apiError =
+                    state is AuthCreatePinRequired ? state.error : null;
+                final isLoading =
+                    state is AuthCreatePinRequired && state.isLoading;
+                final displayError = _localError ?? apiError;
+
+                return Column(
+                  children: [
+                    const AppAgentLogo(size: AppConstants.logoSizePin),
+                    const SizedBox(height: 14),
+                    Text(
+                      _isConfirming
+                          ? 'auth.confirm_pin_title'.tr()
+                          : 'auth.create_pin_title'.tr(),
+                      textAlign: TextAlign.center,
+                      style: AppTextStyles.mTitle,
+                    ),
+                    const SizedBox(height: AppConstants.spacingXs),
+                    Text(
+                      _isConfirming
+                          ? 'auth.confirm_pin_subtitle'.tr()
+                          : 'auth.create_pin_subtitle'.tr(),
+                      textAlign: TextAlign.center,
+                      style: AppTextStyles.mSub,
+                    ),
+                    if (displayError != null) ...[
+                      const SizedBox(height: AppConstants.spacingMd),
+                      Text(
+                        displayError,
+                        textAlign: TextAlign.center,
+                        style: AppTextStyles.authError,
+                      ),
+                    ],
+                    if (isLoading)
+                      const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 20),
+                        child: SizedBox(
+                          width: 24,
+                          height: 24,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2.5,
+                            color: AppColors.navy,
+                          ),
+                        ),
+                      )
+                    else
+                      PinIndicator(filledCount: _pinBuf.length),
+                    IgnorePointer(
+                      ignoring: isLoading,
+                      child: Opacity(
+                        opacity: isLoading ? 0.5 : 1.0,
+                        child: PinKeyboard(
+                          onDigit: _onDigit,
+                          onDelete: _onDelete,
+                        ),
+                      ),
+                    ),
+                  ],
+                );
+              },
             ),
           ),
         ),

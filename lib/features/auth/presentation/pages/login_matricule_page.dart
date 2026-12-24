@@ -40,11 +40,14 @@ class _LoginMatriculePageState extends State<LoginMatriculePage> {
     context.locale;
     return BlocListener<AuthBloc, AuthState>(
       listener: (context, state) {
-        if (state is AuthPinRequired && state.error == null) {
+        if (ModalRoute.of(context)?.isCurrent != true) return;
+        if (state is AuthPinRequired && !state.isLoading && state.error == null) {
           Navigator.of(context).push(
             MaterialPageRoute(builder: (_) => LoginPinPage(user: state.user)),
           );
-        } else if (state is AuthTempCodeRequired && state.error == null) {
+        } else if (state is AuthTempCodeRequired &&
+            !state.isLoading &&
+            state.error == null) {
           Navigator.of(context).push(
             MaterialPageRoute(
               builder: (_) => LoginTempCodePage(user: state.user),
@@ -73,6 +76,8 @@ class _LoginMatriculePageState extends State<LoginMatriculePage> {
               builder: (context, state) {
                 final error =
                     state is AuthUnauthenticated ? state.error : null;
+                final isLoading =
+                    state is AuthUnauthenticated && state.isLoading;
 
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -121,9 +126,9 @@ class _LoginMatriculePageState extends State<LoginMatriculePage> {
                     GroupFooter('auth.matricule_footer'.tr()),
                     const SizedBox(height: AppConstants.spacingXl),
                     BigButton(
-                      label: 'common.continue'.tr(),
+                      label: isLoading ? '...' : 'common.continue'.tr(),
                       variant: BigButtonVariant.primary,
-                      onPressed: _submit,
+                      onPressed: isLoading ? null : _submit,
                     ),
                   ],
                 );

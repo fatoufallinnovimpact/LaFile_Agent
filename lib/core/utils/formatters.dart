@@ -17,8 +17,9 @@ class Formatters {
     final m = minutes < 0 ? 0 : minutes;
     if (m < 60) return '$m min';
     final h = m ~/ 60;
-    final rem = (m % 60).toString().padLeft(2, '0');
-    return '$h h $rem';
+    final rem = m % 60;
+    if (rem == 0) return '${h}h';
+    return '${h}h${rem.toString().padLeft(2, '0')}';
   }
 
   static String formatOpLabel(String type) {

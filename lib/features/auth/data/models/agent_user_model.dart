@@ -34,6 +34,31 @@ extension AgentModeExt on AgentMode {
         return 'nav.balise'.tr();
     }
   }
+
+  /// Convertit un poste renvoyé par l'API (`"postes": ["zone", ...]`) en [AgentMode].
+  static AgentMode? fromApiValue(String raw) {
+    switch (raw.trim().toLowerCase()) {
+      case 'marchandises':
+      case 'marchandise':
+      case 'goods':
+      case 'terrain':
+        return AgentMode.goods;
+      case 'zone':
+      case 'zone_approche':
+      case 'approche':
+        return AgentMode.zone;
+      case 'enlevement':
+      case 'enlèvement':
+      case 'pickup':
+      case 'chargement':
+        return AgentMode.pickup;
+      case 'balise':
+      case 'balises':
+        return AgentMode.balise;
+      default:
+        return null;
+    }
+  }
 }
 
 enum AccessState { actif, provisoire, bloque }
@@ -44,6 +69,7 @@ class AgentUserModel extends Equatable {
   final String role;
   final String site;
   final String matricule;
+  final String? langue;
   final List<AgentMode> allowedModes;
   final String? pin;
   final String? tempCode;
@@ -57,6 +83,7 @@ class AgentUserModel extends Equatable {
     required this.role,
     required this.site,
     required this.matricule,
+    this.langue,
     required this.allowedModes,
     this.pin,
     this.tempCode,
@@ -65,7 +92,38 @@ class AgentUserModel extends Equatable {
     this.lastLogin = 'Jamais',
   });
 
-  String get firstName => name.split(' ').first;
+  /// Construit un [AgentUserModel] depuis l'objet `profil` renvoyé par `/v1/auth/agents/login`.
+  factory AgentUserModel.fromProfilJson(Map<String, dynamic> json) {
+    final rawPostes = json['postes'];
+    final modes = <AgentMode>[];
+    if (rawPostes is List) {
+      for (final item in rawPostes) {
+        final mapped = AgentModeExt.fromApiValue(item.toString());
+        if (mapped != null && !modes.contains(mapped)) {
+          modes.add(mapped);
+        }
+      }
+    }
+
+    final libelleRole = (json['libelleRole'] ?? '').toString().trim();
+    final rawRole = (json['role'] ?? '').toString().trim();
+
+    return AgentUserModel(
+      id: (json['id'] ?? '').toString(),
+      name: (json['nom'] ?? '').toString().trim(),
+      role: libelleRole.isNotEmpty ? libelleRole : rawRole,
+      site: (json['site'] ?? '').toString().trim(),
+      matricule: (json['matricule'] ?? '').toString().trim(),
+      langue: json['langue']?.toString().trim(),
+      allowedModes: modes,
+    );
+  }
+
+  String get firstName {
+    final trimmed = name.trim();
+    if (trimmed.isEmpty) return '';
+    return trimmed.split(RegExp(r'\s+')).first;
+  }
 
   String get initials {
     final parts = name.trim().split(RegExp(r'\s+'));
@@ -76,6 +134,7 @@ class AgentUserModel extends Equatable {
   }
 
   AgentUserModel copyWith({
+    String? langue,
     String? pin,
     bool clearTempCode = false,
     String? tempCode,
@@ -89,6 +148,7 @@ class AgentUserModel extends Equatable {
       role: role,
       site: site,
       matricule: matricule,
+      langue: langue ?? this.langue,
       allowedModes: allowedModes,
       pin: pin ?? this.pin,
       tempCode: clearTempCode ? null : (tempCode ?? this.tempCode),
@@ -105,6 +165,7 @@ class AgentUserModel extends Equatable {
         role,
         site,
         matricule,
+        langue,
         allowedModes,
         pin,
         tempCode,

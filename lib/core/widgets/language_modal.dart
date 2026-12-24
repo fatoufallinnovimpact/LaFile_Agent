@@ -1,5 +1,7 @@
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import '../../features/auth/domain/bloc/auth_bloc.dart';
 import '../utils/app_colors.dart';
 import '../utils/app_constants.dart';
 
@@ -20,7 +22,7 @@ class LanguageModal {
   }
 }
 
-/// Bouton compact avec drapeau actif pour ouvrir le sélecteur de langue.
+/// Bouton compact avec drapeau actif : bascule directement FR <-> EN en un tap (sans modale).
 class LanguageFlagButton extends StatelessWidget {
   const LanguageFlagButton({super.key});
 
@@ -34,7 +36,11 @@ class LanguageFlagButton extends StatelessWidget {
       color: AppColors.card,
       borderRadius: BorderRadius.circular(20),
       child: InkWell(
-        onTap: () => LanguageModal.show(context),
+        onTap: () {
+          final nextCode = isEn ? 'fr' : 'en';
+          context.setLocale(Locale(nextCode));
+          context.read<AuthBloc>().add(AuthLanguageChanged(nextCode));
+        },
         borderRadius: BorderRadius.circular(20),
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
@@ -83,6 +89,7 @@ class _LanguageModalContentState extends State<_LanguageModalContent> {
 
   Future<void> _select(String code) async {
     setState(() => _selected = code);
+    context.read<AuthBloc>().add(AuthLanguageChanged(code));
     await context.setLocale(Locale(code));
     if (mounted) {
       Navigator.of(context).pop();

@@ -53,6 +53,13 @@ class _AgentAccountSheetContent extends StatefulWidget {
 class _AgentAccountSheetContentState extends State<_AgentAccountSheetContent> {
   bool _isLoggingOut = false;
 
+  @override
+  void initState() {
+    super.initState();
+    // Rafraîchit automatiquement le profil réel (site, rôle, postes) via GET /v1/auth/me
+    context.read<AuthBloc>().add(const AuthProfileRefreshed());
+  }
+
   Future<void> _handleEndOfShift() async {
     if (_isLoggingOut) return;
     setState(() => _isLoggingOut = true);
@@ -62,10 +69,14 @@ class _AgentAccountSheetContentState extends State<_AgentAccountSheetContent> {
     final rootNavigator = Navigator.of(context, rootNavigator: true);
     final toastMsg = 'account.logged_out_toast'.tr();
 
-    await Future<void>.delayed(const Duration(milliseconds: 600));
-    if (!mounted) return;
+    final logoutDone = authBloc.stream
+        .firstWhere((s) => s is AuthUnauthenticated)
+        .timeout(const Duration(seconds: 5), onTimeout: () => const AuthUnauthenticated());
 
     authBloc.add(const AuthLogoutRequested());
+    await logoutDone;
+    if (!mounted) return;
+
     rootNavigator.popUntil((route) => route.isFirst);
 
     messenger?.showSnackBar(
@@ -75,7 +86,10 @@ class _AgentAccountSheetContentState extends State<_AgentAccountSheetContent> {
 
   @override
   Widget build(BuildContext context) {
-    final postes = widget.user.allowedModes.map((m) => m.label).join(', ');
+    final authState = context.watch<AuthBloc>().state;
+    final activeUser =
+        authState is AuthAuthenticated ? authState.user : widget.user;
+    final postes = activeUser.allowedModes.map((m) => m.label).join(', ');
     final since = Formatters.formatHhMm(widget.loggedSinceMinutes);
     final isEn = context.locale.languageCode == 'en';
     final flagPath = isEn ? AppConstants.flagEnPng : AppConstants.flagFrPng;
@@ -99,7 +113,7 @@ class _AgentAccountSheetContentState extends State<_AgentAccountSheetContent> {
             Row(
               children: [
                 InitialsAvatar(
-                  initials: widget.user.initials,
+                  initials: activeUser.initials,
                   size: AppConstants.avatarSizeLg,
                 ),
                 const SizedBox(width: AppConstants.spacingMd),
@@ -108,14 +122,14 @@ class _AgentAccountSheetContentState extends State<_AgentAccountSheetContent> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        widget.user.name,
+                        activeUser.name,
                         style: AppTextStyles.sheetUserName,
                       ),
                       const SizedBox(height: 2),
                       Text(
                         'account.role_matricule'.tr(namedArgs: {
-                          'role': widget.user.role,
-                          'matricule': widget.user.matricule,
+                          'role': activeUser.role,
+                          'matricule': activeUser.matricule,
                         }),
                         style: AppTextStyles.smallMuted,
                       ),
@@ -137,7 +151,7 @@ class _AgentAccountSheetContentState extends State<_AgentAccountSheetContent> {
                           style: AppTextStyles.cellTitle,
                         ),
                       ),
-                      Text(widget.user.site, style: AppTextStyles.cellSubtitle),
+                      Text(activeUser.site, style: AppTextStyles.cellSubtitle),
                     ],
                   ),
                 ),

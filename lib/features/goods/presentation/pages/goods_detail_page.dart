@@ -126,7 +126,10 @@ class _GoodsDetailPageState extends State<GoodsDetailPage> {
           return const Scaffold(backgroundColor: AppColors.background);
         }
 
-        final terminal = goodsRepo.terminalById(g.terminalId);
+        final terminal = goodsRepo.terminalById(
+          g.terminalId,
+          fallbackName: g.terminalName,
+        );
         final activePosMode = _posMode ?? terminal.defaultPosMode;
         final zones = goodsRepo.zonesForTerminal(g.terminalId);
         final linkedRdvs = context

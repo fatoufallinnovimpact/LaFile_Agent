@@ -1,4 +1,5 @@
 import Flutter
+import GoogleMaps
 import UIKit
 
 @main
@@ -7,6 +8,7 @@ import UIKit
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
   ) -> Bool {
+    GMSServices.provideAPIKey("AIzaSyAy0NF-94Jy_2pDVX8_X5vtvs3_RPH40wk")
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
   }
 

@@ -38,12 +38,30 @@ class AuthTempCodeSubmitted extends AuthEvent {
 
 class AuthNewPinCreated extends AuthEvent {
   final AgentUserModel user;
+  final String temporaryCode;
   final String newPin;
 
-  const AuthNewPinCreated({required this.user, required this.newPin});
+  const AuthNewPinCreated({
+    required this.user,
+    required this.temporaryCode,
+    required this.newPin,
+  });
 
   @override
-  List<Object?> get props => [user, newPin];
+  List<Object?> get props => [user, temporaryCode, newPin];
+}
+
+class AuthProfileRefreshed extends AuthEvent {
+  const AuthProfileRefreshed();
+}
+
+class AuthLanguageChanged extends AuthEvent {
+  final String langue;
+
+  const AuthLanguageChanged(this.langue);
+
+  @override
+  List<Object?> get props => [langue];
 }
 
 class AuthLogoutRequested extends AuthEvent {

@@ -1,8 +1,7 @@
 import 'package:easy_localization/easy_localization.dart';
 import 'package:equatable/equatable.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import '../../../../core/utils/app_constants.dart';
-import '../../../../core/utils/formatters.dart';
+import '../../../../core/network/api_exception.dart';
 import '../../data/models/agent_user_model.dart';
 import '../../data/repositories/auth_repository.dart';
 
@@ -15,128 +14,254 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
     on<AuthPinSubmitted>(_onPinSubmitted);
     on<AuthTempCodeSubmitted>(_onTempCodeSubmitted);
     on<AuthNewPinCreated>(_onNewPinCreated);
+    on<AuthProfileRefreshed>(_onProfileRefreshed);
+    on<AuthLanguageChanged>(_onLanguageChanged);
     on<AuthLogoutRequested>(_onLogoutRequested);
     on<AuthErrorCleared>(_onErrorCleared);
   }
 
   final AuthRepository repository;
 
-  void _onMatriculeSubmitted(
+  Future<void> _onMatriculeSubmitted(
     AuthMatriculeSubmitted event,
     Emitter<AuthState> emit,
-  ) {
+  ) async {
     final raw = event.matricule.trim().toUpperCase();
     if (raw.isEmpty) {
       emit(AuthUnauthenticated(error: 'auth.err_empty_matricule'.tr()));
       return;
     }
 
-    final user = repository.findByMatricule(raw);
-    if (user == null) {
-      emit(AuthUnauthenticated(error: 'auth.err_unknown_matricule'.tr()));
-      return;
-    }
-    if (user.allowedModes.isEmpty) {
-      emit(AuthUnauthenticated(error: 'auth.err_no_agent_access'.tr()));
-      return;
-    }
+    emit(const AuthUnauthenticated(isLoading: true));
 
-    switch (user.accessState) {
-      case AccessState.actif:
-        emit(AuthPinRequired(user: user));
-        break;
-      case AccessState.provisoire:
-        emit(AuthTempCodeRequired(user: user));
-        break;
-      case AccessState.bloque:
-        emit(AuthAccountLocked(user: user));
-        break;
+    try {
+      final response = await repository.identifyAgent(raw);
+      final etape = response.etape.toLowerCase();
+
+      final pendingUser = AgentUserModel(
+        id: '',
+        name: response.nom,
+        role: '',
+        site: '',
+        matricule: raw,
+        allowedModes: const [],
+      );
+
+      switch (etape) {
+        case 'code':
+          emit(AuthPinRequired(user: pendingUser));
+          break;
+        case 'provisoire':
+        case 'code_provisoire':
+        case 'premiere_connexion':
+          emit(AuthTempCodeRequired(user: pendingUser));
+          break;
+        case 'bloque':
+        case 'bloqué':
+        case 'verrouille':
+        case 'verrouillé':
+          emit(AuthAccountLocked(user: pendingUser));
+          break;
+        default:
+          emit(AuthUnauthenticated(error: 'auth.err_unknown_matricule'.tr()));
+          break;
+      }
+    } on ApiException catch (e) {
+      emit(AuthUnauthenticated(error: e.message));
+    } catch (_) {
+      emit(AuthUnauthenticated(error: 'auth.err_unknown_matricule'.tr()));
     }
   }
 
-  void _onPinSubmitted(
+  Future<void> _onPinSubmitted(
     AuthPinSubmitted event,
     Emitter<AuthState> emit,
-  ) {
-    final user = event.user;
-    if (user.accessState == AccessState.bloque) {
-      emit(AuthAccountLocked(user: user));
-      return;
-    }
-    if (event.pin == user.pin) {
-      final logged = repository.updateUser(
-        user.copyWith(
-          failedTries: 0,
-          lastLogin: Formatters.formatHhMm(AppConstants.defaultStartMinutes),
+  ) async {
+    emit(AuthPinRequired(user: event.user, isLoading: true));
+
+    try {
+      final loginResponse = await repository.loginAgent(
+        matricule: event.user.matricule,
+        code: event.pin,
+      );
+      final profil = loginResponse.profil;
+
+      if (profil.allowedModes.isEmpty) {
+        await repository.logout();
+        emit(
+          AuthPinRequired(
+            user: event.user,
+            error: 'auth.err_no_agent_access'.tr(),
+          ),
+        );
+        return;
+      }
+
+      final now = DateTime.now();
+      emit(
+        AuthAuthenticated(
+          user: profil,
+          loggedSinceMinutes: now.hour * 60 + now.minute,
+          token: loginResponse.jeton,
         ),
       );
-      emit(AuthAuthenticated(
-        user: logged,
-        loggedSinceMinutes: AppConstants.defaultStartMinutes,
-      ));
-      return;
-    }
-
-    final tries = user.failedTries + 1;
-    if (tries >= AppConstants.maxPinTries) {
-      final locked = repository.updateUser(
-        user.copyWith(failedTries: tries, accessState: AccessState.bloque),
+    } on ApiException catch (e) {
+      if (e.statusCode == 423) {
+        emit(AuthAccountLocked(user: event.user));
+        return;
+      }
+      emit(AuthPinRequired(user: event.user, error: e.message));
+    } catch (_) {
+      emit(
+        AuthPinRequired(
+          user: event.user,
+          error: 'auth.err_wrong_pin_one'.tr(),
+        ),
       );
-      emit(AuthAccountLocked(user: locked));
-      return;
     }
-
-    final updated = repository.updateUser(user.copyWith(failedTries: tries));
-    final rem = AppConstants.maxPinTries - tries;
-    emit(AuthPinRequired(
-      user: updated,
-      error: rem == 1
-          ? 'auth.err_wrong_pin_one'.tr()
-          : 'auth.err_wrong_pin_many'.tr(namedArgs: {'count': '$rem'}),
-    ));
   }
 
-  void _onTempCodeSubmitted(
+  Future<void> _onTempCodeSubmitted(
     AuthTempCodeSubmitted event,
     Emitter<AuthState> emit,
-  ) {
-    final user = event.user;
-    if (user.accessState == AccessState.provisoire &&
-        event.code == user.tempCode) {
-      emit(AuthCreatePinRequired(user: user));
-      return;
+  ) async {
+    emit(AuthTempCodeRequired(user: event.user, isLoading: true));
+    try {
+      final valid = await repository.verifyTemporaryCode(
+        matricule: event.user.matricule,
+        codeProvisoire: event.code,
+      );
+      if (valid) {
+        emit(
+          AuthCreatePinRequired(
+            user: event.user,
+            temporaryCode: event.code,
+          ),
+        );
+      } else {
+        emit(
+          AuthTempCodeRequired(
+            user: event.user,
+            error: 'auth.err_wrong_temp_code'.tr(),
+          ),
+        );
+      }
+    } on ApiException catch (e) {
+      emit(AuthTempCodeRequired(user: event.user, error: e.message));
+    } catch (_) {
+      emit(
+        AuthTempCodeRequired(
+          user: event.user,
+          error: 'auth.err_wrong_temp_code'.tr(),
+        ),
+      );
     }
-    emit(AuthTempCodeRequired(
-      user: user,
-      error: user.accessState == AccessState.provisoire
-          ? 'auth.err_wrong_temp_code'.tr()
-          : 'auth.err_no_temp_code'.tr(),
-    ));
   }
 
-  void _onNewPinCreated(
+  Future<void> _onNewPinCreated(
     AuthNewPinCreated event,
     Emitter<AuthState> emit,
-  ) {
-    final activated = repository.updateUser(
-      event.user.copyWith(
-        pin: event.newPin,
-        clearTempCode: true,
-        accessState: AccessState.actif,
-        failedTries: 0,
-        lastLogin: Formatters.formatHhMm(AppConstants.defaultStartMinutes),
+  ) async {
+    emit(
+      AuthCreatePinRequired(
+        user: event.user,
+        temporaryCode: event.temporaryCode,
+        isLoading: true,
       ),
     );
-    emit(AuthAuthenticated(
-      user: activated,
-      loggedSinceMinutes: AppConstants.defaultStartMinutes,
-    ));
+    try {
+      final loginResponse = await repository.activateAgent(
+        matricule: event.user.matricule,
+        codeProvisoire: event.temporaryCode,
+        nouveauCode: event.newPin,
+      );
+      final profil = loginResponse.profil;
+      if (profil.allowedModes.isEmpty) {
+        await repository.logout();
+        emit(
+          AuthCreatePinRequired(
+            user: event.user,
+            temporaryCode: event.temporaryCode,
+            error: 'auth.err_no_agent_access'.tr(),
+          ),
+        );
+        return;
+      }
+
+      final now = DateTime.now();
+      emit(
+        AuthAuthenticated(
+          user: profil,
+          loggedSinceMinutes: now.hour * 60 + now.minute,
+          token: loginResponse.jeton,
+        ),
+      );
+    } on ApiException catch (e) {
+      emit(
+        AuthCreatePinRequired(
+          user: event.user,
+          temporaryCode: event.temporaryCode,
+          error: e.message,
+        ),
+      );
+    } catch (_) {
+      emit(
+        AuthCreatePinRequired(
+          user: event.user,
+          temporaryCode: event.temporaryCode,
+          error: 'auth.err_wrong_temp_code'.tr(),
+        ),
+      );
+    }
   }
 
-  void _onLogoutRequested(
+  Future<void> _onProfileRefreshed(
+    AuthProfileRefreshed event,
+    Emitter<AuthState> emit,
+  ) async {
+    final current = state;
+    if (current is! AuthAuthenticated) return;
+    try {
+      final freshProfile = await repository.fetchProfile();
+      if (freshProfile.allowedModes.isNotEmpty) {
+        emit(
+          AuthAuthenticated(
+            user: freshProfile,
+            loggedSinceMinutes: current.loggedSinceMinutes,
+            token: current.token,
+          ),
+        );
+      }
+    } catch (_) {
+      // Conserve le profil déjà chargé en cas d'erreur réseau/hors-ligne
+    }
+  }
+
+  Future<void> _onLanguageChanged(
+    AuthLanguageChanged event,
+    Emitter<AuthState> emit,
+  ) async {
+    final current = state;
+    if (current is! AuthAuthenticated) return;
+    emit(
+      AuthAuthenticated(
+        user: current.user.copyWith(langue: event.langue),
+        loggedSinceMinutes: current.loggedSinceMinutes,
+        token: current.token,
+      ),
+    );
+    try {
+      await repository.updateLanguage(event.langue);
+    } catch (_) {
+      // Le changement local reste appliqué même hors réseau
+    }
+  }
+
+  Future<void> _onLogoutRequested(
     AuthLogoutRequested event,
     Emitter<AuthState> emit,
-  ) {
+  ) async {
+    await repository.logout();
     emit(const AuthUnauthenticated());
   }
 

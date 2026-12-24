@@ -1,7 +1,8 @@
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_map/flutter_map.dart';
-import 'package:latlong2/latlong.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:google_maps_flutter/google_maps_flutter.dart';
+import '../../../../core/network/app_params_cubit.dart';
 import '../../../../core/utils/app_colors.dart';
 import '../../../../core/utils/app_constants.dart';
 import '../../../../core/utils/app_text_styles.dart';
@@ -13,7 +14,7 @@ import '../../../../core/widgets/grouped_card.dart';
 import '../../../../core/widgets/segmented_pill.dart';
 import '../../data/models/goods_model.dart';
 
-/// Section Position (Par zone ou Point GPS exact avec aperçu carte) sur la fiche marchandise.
+/// Section Position (Par zone ou Point GPS exact avec carte Google Maps native Android/iOS).
 class GoodsPositionSection extends StatelessWidget {
   final GoodsModel goods;
   final String posMode;
@@ -37,9 +38,12 @@ class GoodsPositionSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     context.locale;
+    final appParams = context.watch<AppParamsCubit>().state;
     final lat = goods.gps != null ? double.tryParse(goods.gps!.lat) : null;
     final lon = goods.gps != null ? double.tryParse(goods.gps!.lon) : null;
     final hasCoords = lat != null && lon != null;
+    final showGoogleMap =
+        hasCoords && appParams.isGoogleMapsActiveForCurrentPlatform;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -79,66 +83,36 @@ class GoodsPositionSection extends StatelessWidget {
           ),
           GroupFooter('goods.zone_footer'.tr()),
         ] else ...[
-          if (hasCoords) ...[
+          if (showGoogleMap) ...[
             const SizedBox(height: AppConstants.spacingMd),
             ClipRRect(
               borderRadius: BorderRadius.circular(AppConstants.radiusGroup),
               child: Container(
-                height: 170,
+                height: 200,
                 decoration: BoxDecoration(
                   border: Border.all(color: AppColors.sep),
                   borderRadius: BorderRadius.circular(AppConstants.radiusGroup),
                 ),
-                child: FlutterMap(
-                  key: ValueKey('${goods.gps!.lat}_${goods.gps!.lon}'),
-                  options: MapOptions(
-                    initialCenter: LatLng(lat, lon),
-                    initialZoom: 16.5,
-                    interactionOptions: const InteractionOptions(
-                      flags: InteractiveFlag.pinchZoom | InteractiveFlag.drag,
-                    ),
+                child: GoogleMap(
+                  key: ValueKey('gmap_${goods.gps!.lat}_${goods.gps!.lon}'),
+                  initialCameraPosition: CameraPosition(
+                    target: LatLng(lat, lon),
+                    zoom: 17.0,
                   ),
-                  children: [
-                    TileLayer(
-                      urlTemplate:
-                          'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                      userAgentPackageName:
-                          'com.innovimpactafrica.lafileagent',
+                  myLocationEnabled: true,
+                  myLocationButtonEnabled: true,
+                  zoomControlsEnabled: false,
+                  mapToolbarEnabled: false,
+                  markers: {
+                    Marker(
+                      markerId: MarkerId('goods_${goods.id}'),
+                      position: LatLng(lat, lon),
+                      infoWindow: InfoWindow(
+                        title: goods.number,
+                        snippet: '${goods.gps!.lat}, ${goods.gps!.lon}',
+                      ),
                     ),
-                    MarkerLayer(
-                      markers: [
-                        Marker(
-                          point: LatLng(lat, lon),
-                          width: 40,
-                          height: 40,
-                          child: Container(
-                            decoration: BoxDecoration(
-                              color: AppColors.orange,
-                              shape: BoxShape.circle,
-                              border: Border.all(
-                                color: AppColors.white,
-                                width: 2.5,
-                              ),
-                              boxShadow: const [
-                                BoxShadow(
-                                  color: AppColors.shadowLight,
-                                  blurRadius: 8,
-                                  offset: Offset(0, 3),
-                                ),
-                              ],
-                            ),
-                            child: const Center(
-                              child: AppSvgIcon(
-                                AppConstants.icPin,
-                                size: 18,
-                                color: AppColors.white,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
+                  },
                 ),
               ),
             ),

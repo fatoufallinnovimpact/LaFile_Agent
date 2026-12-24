@@ -1,20 +1,19 @@
+import 'dart:async';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import '../../../../core/utils/app_colors.dart';
 import '../../../../core/utils/app_text_styles.dart';
-import '../../../../core/utils/formatters.dart';
+import '../../../../core/widgets/cell_row.dart';
 import '../../../../core/widgets/grouped_card.dart';
-import '../../../../core/widgets/hero_card.dart';
 import '../../../../core/widgets/mobile_input.dart';
-import '../../../operations/data/models/rdv_model.dart';
-import '../../../operations/domain/bloc/operations_bloc.dart';
 import '../../data/models/goods_model.dart';
 import '../../data/repositories/goods_repository.dart';
 import '../../domain/bloc/goods_bloc.dart';
 import '../widgets/goods_list_tile.dart';
 import 'goods_detail_page.dart';
 
-/// Poste Marchandises — Liste filtrable par conteneur, BL ou rendez-vous.
+/// Poste Marchandises — Recherche temps réel connectée à `GET /v1/agents/goods?q=...`.
 class GoodsListPage extends StatefulWidget {
   const GoodsListPage({super.key});
 
@@ -24,51 +23,67 @@ class GoodsListPage extends StatefulWidget {
 
 class _GoodsListPageState extends State<GoodsListPage> {
   final TextEditingController _searchController = TextEditingController();
+  Timer? _debounce;
+
+  @override
+  void initState() {
+    super.initState();
+    final state = context.read<GoodsBloc>().state;
+    if (state.items.isEmpty && !state.isLoading) {
+      context.read<GoodsBloc>().add(const GoodsLoaded());
+    }
+  }
 
   @override
   void dispose() {
+    _debounce?.cancel();
     _searchController.dispose();
     super.dispose();
+  }
+
+  void _onSearchChanged(String value) {
+    _debounce?.cancel();
+    _debounce = Timer(const Duration(milliseconds: 350), () {
+      if (!mounted) return;
+      context.read<GoodsBloc>().add(GoodsSearchChanged(value));
+    });
   }
 
   Widget _buildGroup(
     BuildContext context, {
     required String title,
+    required String emptyMessage,
     required List<GoodsModel> items,
-    required List<RdvModel> rdvs,
     required GoodsRepository repo,
   }) {
-    if (items.isEmpty) return const SizedBox.shrink();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         GroupTitle('$title (${items.length})'),
         GroupedCard(
-          children: items.map((g) {
-            RdvModel? activeRdv;
-            for (final r in rdvs) {
-              if (r.goodsId == g.id && r.status.isActive) {
-                activeRdv = r;
-                break;
-              }
-            }
-            final place = repo.describePlace(g);
-            final subtitle = activeRdv != null
-                ? '$place, ${activeRdv.id} à ${Formatters.formatHhMm(activeRdv.slotMinutes)}'
-                : place;
-
-            return GoodsListTile(
-              goods: g,
-              subtitle: subtitle,
-              onTap: () {
-                Navigator.of(context).push(
-                  MaterialPageRoute(
-                    builder: (_) => GoodsDetailPage(goodsId: g.id),
+          children: items.isEmpty
+              ? [
+                  CellRow(
+                    child: Text(
+                      emptyMessage,
+                      style: AppTextStyles.cellSubtitle,
+                    ),
                   ),
-                );
-              },
-            );
-          }).toList(),
+                ]
+              : items.map((g) {
+                  final place = repo.describePlace(g);
+                  return GoodsListTile(
+                    goods: g,
+                    subtitle: place,
+                    onTap: () {
+                      Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => GoodsDetailPage(goodsId: g.id),
+                        ),
+                      );
+                    },
+                  );
+                }).toList(),
         ),
       ],
     );
@@ -81,27 +96,16 @@ class _GoodsListPageState extends State<GoodsListPage> {
 
     return BlocBuilder<GoodsBloc, GoodsState>(
       builder: (context, goodsState) {
-        final rdvs = context.watch<OperationsBloc>().state.rdvs;
-        final query = goodsState.searchQuery.trim().toLowerCase();
-
-        final filtered = query.isEmpty
-            ? goodsState.items
-            : goodsState.items.where((g) {
-                final rdvIds = rdvs
-                    .where((r) => r.goodsId == g.id)
-                    .map((r) => r.id)
-                    .join(' ');
-                return '${g.number} ${g.bl} $rdvIds'
-                    .toLowerCase()
-                    .contains(query);
-              }).toList();
-
+        final items = goodsState.items;
         final attente =
-            filtered.where((g) => g.status == GoodsStatus.attente).toList();
+            items.where((g) => g.status == GoodsStatus.attente).toList();
         final prete =
-            filtered.where((g) => g.status == GoodsStatus.prete).toList();
-        final enlevee =
-            filtered.where((g) => g.status == GoodsStatus.enlevee).toList();
+            items.where((g) => g.status == GoodsStatus.prete).toList();
+        final enlevee = items
+            .where((g) =>
+                g.status == GoodsStatus.enlevee ||
+                g.status == GoodsStatus.livree)
+            .toList();
 
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -109,36 +113,37 @@ class _GoodsListPageState extends State<GoodsListPage> {
             MobileInput(
               controller: _searchController,
               placeholder: 'goods.search_placeholder'.tr(),
-              onChanged: (v) =>
+              onChanged: _onSearchChanged,
+              onSubmitted: (v) =>
                   context.read<GoodsBloc>().add(GoodsSearchChanged(v)),
             ),
-            if (filtered.isEmpty)
-              HeroCard(
-                child: Text(
-                  'goods.no_results'.tr(),
-                  style: AppTextStyles.mSub,
+            if (goodsState.isLoading && items.isEmpty)
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 48),
+                child: Center(
+                  child: CircularProgressIndicator(color: AppColors.navy),
                 ),
               )
             else ...[
               _buildGroup(
                 context,
                 title: 'goods.group_pending'.tr(),
+                emptyMessage: 'goods.empty_pending'.tr(),
                 items: attente,
-                rdvs: rdvs,
                 repo: goodsRepo,
               ),
               _buildGroup(
                 context,
                 title: 'goods.group_ready'.tr(),
+                emptyMessage: 'goods.empty_ready'.tr(),
                 items: prete,
-                rdvs: rdvs,
                 repo: goodsRepo,
               ),
               _buildGroup(
                 context,
                 title: 'goods.group_picked'.tr(),
+                emptyMessage: 'goods.empty_picked'.tr(),
                 items: enlevee,
-                rdvs: rdvs,
                 repo: goodsRepo,
               ),
             ],

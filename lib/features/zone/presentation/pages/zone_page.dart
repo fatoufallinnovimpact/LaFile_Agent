@@ -1,6 +1,7 @@
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import '../../../../core/utils/app_colors.dart';
 import '../../../../core/utils/app_constants.dart';
 import '../../../../core/utils/app_text_styles.dart';
 import '../../../../core/utils/formatters.dart';
@@ -9,14 +10,16 @@ import '../../../../core/widgets/cell_row.dart';
 import '../../../../core/widgets/grouped_card.dart';
 import '../../../../core/widgets/mobile_input.dart';
 import '../../../../core/widgets/small_button.dart';
-import '../../../agent_shell/domain/bloc/agent_shell_bloc.dart';
+import '../../../../core/widgets/status_chip.dart';
+import '../../../auth/domain/bloc/auth_bloc.dart';
 import '../../../operations/data/models/rdv_model.dart';
-import '../../../operations/domain/bloc/operations_bloc.dart';
 import '../../../scanner/presentation/pages/scan_camera_page.dart';
 import '../../../scanner/presentation/pages/scan_result_page.dart';
+import '../../data/models/zone_models.dart';
+import '../../domain/bloc/zone_bloc.dart';
 import '../widgets/zone_occupancy_card.dart';
 
-/// Poste Zone d'approche — Contrôle entrées / sorties et occupation.
+/// Poste Zone d'approche — connecté aux endpoints réels `/v1/agents/zones/*` et WebSocket `/realtime`.
 class ZonePage extends StatefulWidget {
   const ZonePage({super.key});
 
@@ -26,6 +29,17 @@ class ZonePage extends StatefulWidget {
 
 class _ZonePageState extends State<ZonePage> {
   final TextEditingController _plateController = TextEditingController();
+
+  @override
+  void initState() {
+    super.initState();
+    final zoneState = context.read<ZoneBloc>().state;
+    if (zoneState.dashboard == null && !zoneState.isLoading) {
+      final authState = context.read<AuthBloc>().state;
+      final site = authState is AuthAuthenticated ? authState.user.site : null;
+      context.read<ZoneBloc>().add(ZoneInitializedForAgent(agentSite: site));
+    }
+  }
 
   @override
   void dispose() {
@@ -39,48 +53,117 @@ class _ZonePageState extends State<ZonePage> {
     );
   }
 
-  void _dispatchAndOpenResult(OperationsEvent event) {
-    final opsBloc = context.read<OperationsBloc>();
-    opsBloc.add(event);
-    context.read<AgentShellBloc>().add(const AgentShellOfflineActionQueued());
-    Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => const ScanResultPage()),
-    );
+  void _submitEntry({String? qr, String? plaque}) {
+    final p = plaque?.trim() ?? '';
+    final q = qr?.trim() ?? '';
+    if (p.isEmpty && q.isEmpty) return;
+    context.read<ZoneBloc>().add(
+          ZoneEntrySubmitted(
+            qr: q.isNotEmpty ? q : null,
+            plaque: p.isNotEmpty ? p : null,
+            languageCode: context.locale.languageCode,
+          ),
+        );
+  }
+
+  void _submitExit({String? qr, String? plaque}) {
+    final p = plaque?.trim() ?? '';
+    final q = qr?.trim() ?? '';
+    if (p.isEmpty && q.isEmpty) return;
+    context.read<ZoneBloc>().add(
+          ZoneExitSubmitted(
+            qr: q.isNotEmpty ? q : null,
+            plaque: p.isNotEmpty ? p : null,
+            languageCode: context.locale.languageCode,
+          ),
+        );
+  }
+
+  String _formatDateTime(DateTime? dt) {
+    if (dt == null) return '';
+    return Formatters.formatHhMm(dt.hour * 60 + dt.minute);
+  }
+
+  String _truckSubtitle(ZoneTruckItem r) {
+    final parts = <String>[];
+    if (r.reference.isNotEmpty) parts.add(r.reference);
+    if (r.gateName.isNotEmpty) {
+      parts.add('zone.towards_gate'.tr(namedArgs: {'gate': r.gateName}));
+    }
+    if (r.slotTime != null) {
+      parts.add(
+        'zone.slot_time'.tr(namedArgs: {'time': _formatDateTime(r.slotTime)}),
+      );
+    }
+    if (r.arrivedAt != null) {
+      parts.add(
+        'zone.arrived_at'
+            .tr(namedArgs: {'time': _formatDateTime(r.arrivedAt)}),
+      );
+    }
+    return parts.join(', ');
   }
 
   @override
   Widget build(BuildContext context) {
     context.locale;
-    return BlocBuilder<OperationsBloc, OperationsState>(
+    return BlocConsumer<ZoneBloc, ZoneState>(
+      listenWhen: (prev, curr) =>
+          prev.scanSequence != curr.scanSequence && curr.lastScanResult != null,
+      listener: (context, state) {
+        // Ne pousse ScanResultPage depuis ZonePage que si ZonePage est l'écran actif
+        // (sinon c'est ScanCameraPage qui gère la navigation vers ScanResultPage).
+        if (ModalRoute.of(context)?.isCurrent != true) return;
+        final result = state.lastScanResult;
+        if (result == null) return;
+        _plateController.clear();
+        Navigator.of(context).push(
+          MaterialPageRoute(
+            builder: (_) => ScanResultPage(overrideResult: result),
+          ),
+        );
+      },
       builder: (context, state) {
-        final z = state.approachZone;
-        final atEntrance =
-            state.rdvs.where((r) => r.status == RdvStatus.entreeZone).toList();
-        final calledExits = state.rdvs
-            .where((r) =>
-                r.status == RdvStatus.appele && r.zoneExitAtMinutes == null)
-            .toList();
-        final inside = state.rdvs
-            .where((r) => r.status == RdvStatus.enZone && r.zoneId == z.id)
-            .toList()
-          ..sort((a, b) => a.slotMinutes.compareTo(b.slotMinutes));
+        if (state.isLoading && state.dashboard == null) {
+          return const Padding(
+            padding: EdgeInsets.symmetric(vertical: 64),
+            child: Center(
+              child: CircularProgressIndicator(color: AppColors.navy),
+            ),
+          );
+        }
+
+        final dashboard = state.dashboard;
+        final zone = dashboard?.zone;
+        final attendus = dashboard?.attendus ?? const <ZoneTruckItem>[];
+        final calledExits = dashboard?.calledExits ?? const <ZoneTruckItem>[];
+        final presents = dashboard?.presents ?? const <ZoneTruckItem>[];
+        final passages = dashboard?.passages ?? const <ZonePassageItem>[];
 
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            ZoneOccupancyCard(zone: z, occupancy: state.zoneOccupancy),
+            if (zone != null)
+              ZoneOccupancyCard(
+                zone: zone,
+                occupancy: dashboard?.occupation ?? 0,
+              ),
             BigButton(
               label: 'zone.scan_entry'.tr(),
               svgIconPath: AppConstants.icScan,
               variant: BigButtonVariant.primary,
-              onPressed: () => _openScanner(ScanKind.entry),
+              onPressed: state.isScanning
+                  ? null
+                  : () => _openScanner(ScanKind.entry),
             ),
             const SizedBox(height: 10),
             BigButton(
               label: 'zone.scan_exit'.tr(),
               svgIconPath: AppConstants.icScan,
               variant: BigButtonVariant.secondary,
-              onPressed: () => _openScanner(ScanKind.exit),
+              onPressed: state.isScanning
+                  ? null
+                  : () => _openScanner(ScanKind.exit),
             ),
             GroupTitle('zone.enter_plate'.tr()),
             Row(
@@ -90,28 +173,26 @@ class _ZonePageState extends State<ZonePage> {
                     controller: _plateController,
                     placeholder: 'DK-1234-AB',
                     textCapitalization: TextCapitalization.characters,
-                    onSubmitted: (v) => _dispatchAndOpenResult(
-                      OperationsPlateEntrySubmitted(v),
-                    ),
+                    onSubmitted: (v) => _submitEntry(plaque: v),
                   ),
                 ),
                 const SizedBox(width: AppConstants.spacingSm),
                 SmallButton(
-                  label: 'common.ok'.tr(),
+                  label: state.isScanning ? '...' : 'common.ok'.tr(),
                   height: AppConstants.inputHeight,
                   variant: SmallButtonVariant.primary,
-                  onPressed: () => _dispatchAndOpenResult(
-                    OperationsPlateEntrySubmitted(_plateController.text),
-                  ),
+                  onPressed: state.isScanning
+                      ? null
+                      : () => _submitEntry(plaque: _plateController.text),
                 ),
               ],
             ),
             GroupFooter('zone.plate_footer'.tr()),
             GroupTitle(
-              'zone.at_entrance'.tr(namedArgs: {'count': '${atEntrance.length}'}),
+              'zone.at_entrance'.tr(namedArgs: {'count': '${attendus.length}'}),
             ),
             GroupedCard(
-              children: atEntrance.isEmpty
+              children: attendus.isEmpty
                   ? [
                       CellRow(
                         child: Text(
@@ -120,23 +201,19 @@ class _ZonePageState extends State<ZonePage> {
                         ),
                       ),
                     ]
-                  : atEntrance.map((r) {
+                  : attendus.map((r) {
                       return CellRow(
-                        onTap: () => _dispatchAndOpenResult(
-                          OperationsZoneEntryScanned(r),
-                        ),
+                        onTap: () => _submitEntry(qr: r.qr, plaque: r.plaque),
                         child: Row(
                           children: [
                             Expanded(
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  Text(r.truckPlate,
-                                      style: AppTextStyles.cellTitle),
+                                  Text(r.plaque, style: AppTextStyles.cellTitle),
                                   const SizedBox(height: 2),
                                   Text(
-                                    '${r.id}, ${'zone.slot_time'.tr(namedArgs: {'time': Formatters.formatHhMm(r.slotMinutes)})}'
-                                    '${r.arrivedAtMinutes != null ? ', ${'zone.arrived_at'.tr(namedArgs: {'time': Formatters.formatHhMm(r.arrivedAtMinutes!)})}' : ''}',
+                                    _truckSubtitle(r),
                                     style: AppTextStyles.cellSubtitle,
                                   ),
                                 ],
@@ -146,9 +223,8 @@ class _ZonePageState extends State<ZonePage> {
                             SmallButton(
                               label: 'common.scan'.tr(),
                               variant: SmallButtonVariant.primary,
-                              onPressed: () => _dispatchAndOpenResult(
-                                OperationsZoneEntryScanned(r),
-                              ),
+                              onPressed: () =>
+                                  _submitEntry(qr: r.qr, plaque: r.plaque),
                             ),
                           ],
                         ),
@@ -171,20 +247,17 @@ class _ZonePageState extends State<ZonePage> {
                     ]
                   : calledExits.map((r) {
                       return CellRow(
-                        onTap: () => _dispatchAndOpenResult(
-                          OperationsZoneExitScanned(r),
-                        ),
+                        onTap: () => _submitExit(qr: r.qr, plaque: r.plaque),
                         child: Row(
                           children: [
                             Expanded(
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  Text(r.truckPlate,
-                                      style: AppTextStyles.cellTitle),
+                                  Text(r.plaque, style: AppTextStyles.cellTitle),
                                   const SizedBox(height: 2),
                                   Text(
-                                    '${r.id}, ${'zone.towards_gate'.tr(namedArgs: {'gate': r.gateName})}',
+                                    _truckSubtitle(r),
                                     style: AppTextStyles.cellSubtitle,
                                   ),
                                 ],
@@ -194,9 +267,8 @@ class _ZonePageState extends State<ZonePage> {
                             SmallButton(
                               label: 'zone.exit_btn'.tr(),
                               variant: SmallButtonVariant.orange,
-                              onPressed: () => _dispatchAndOpenResult(
-                                OperationsZoneExitScanned(r),
-                              ),
+                              onPressed: () =>
+                                  _submitExit(qr: r.qr, plaque: r.plaque),
                             ),
                           ],
                         ),
@@ -204,10 +276,10 @@ class _ZonePageState extends State<ZonePage> {
                     }).toList(),
             ),
             GroupTitle(
-              'zone.inside_zone'.tr(namedArgs: {'count': '${inside.length}'}),
+              'zone.inside_zone'.tr(namedArgs: {'count': '${presents.length}'}),
             ),
             GroupedCard(
-              children: inside.isEmpty
+              children: presents.isEmpty
                   ? [
                       CellRow(
                         child: Text(
@@ -216,17 +288,77 @@ class _ZonePageState extends State<ZonePage> {
                         ),
                       ),
                     ]
-                  : inside.map((r) {
+                  : presents.map((r) {
                       return CellRow(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(r.truckPlate, style: AppTextStyles.cellTitle),
+                            Text(r.plaque, style: AppTextStyles.cellTitle),
                             const SizedBox(height: 2),
                             Text(
-                              '${r.id}, ${r.gateName}, ${'zone.slot_time'.tr(namedArgs: {'time': Formatters.formatHhMm(r.slotMinutes)})}',
+                              _truckSubtitle(r),
                               style: AppTextStyles.cellSubtitle,
                             ),
+                          ],
+                        ),
+                      );
+                    }).toList(),
+            ),
+            GroupTitle(
+              'zone.recent_passages'
+                  .tr(namedArgs: {'count': '${passages.length}'}),
+            ),
+            GroupedCard(
+              children: passages.isEmpty
+                  ? [
+                      CellRow(
+                        child: Text(
+                          'zone.no_passages'.tr(),
+                          style: AppTextStyles.cellSubtitle,
+                        ),
+                      ),
+                    ]
+                  : passages.map((p) {
+                      final sensLabel = p.sens.toLowerCase() == 'sortie'
+                          ? 'zone.exit_label'.tr()
+                          : 'zone.entry_label'.tr();
+                      final timeStr = _formatDateTime(p.le);
+                      final subParts = <String>[
+                        if (p.reference.isNotEmpty) p.reference,
+                        sensLabel,
+                        if (timeStr.isNotEmpty) timeStr,
+                        if (p.detail != null) p.detail!,
+                      ];
+                      final chipTone = p.isAccepted
+                          ? ChipTone.green
+                          : (p.isRedirected ? ChipTone.amber : ChipTone.red);
+                      final chipLabel = p.isAccepted
+                          ? 'scanner.res_accepted_title'.tr()
+                          : (p.isRedirected
+                              ? 'scanner.res_sent_sandiara_title'.tr()
+                              : 'scanner.refused'.tr());
+
+                      return CellRow(
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    p.plaque,
+                                    style: AppTextStyles.cellTitle,
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    subParts.join(' · '),
+                                    style: AppTextStyles.cellSubtitle,
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: AppConstants.spacingSm),
+                            StatusChip(label: chipLabel, tone: chipTone),
                           ],
                         ),
                       );

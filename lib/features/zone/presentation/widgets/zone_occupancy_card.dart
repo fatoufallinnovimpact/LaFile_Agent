@@ -4,12 +4,12 @@ import '../../../../core/utils/app_constants.dart';
 import '../../../../core/utils/app_text_styles.dart';
 import '../../../../core/utils/formatters.dart';
 import '../../../../core/widgets/hero_card.dart';
-import '../../../operations/data/models/rdv_model.dart';
+import '../../data/models/zone_models.dart';
 import 'capacity_meter.dart';
 
-/// Carte héro d'occupation en temps réel de la zone d'approche.
+/// Carte héro d'occupation en temps réel de la zone d'approche (données API `/v1/agents/zones/{id}`).
 class ZoneOccupancyCard extends StatelessWidget {
-  final ApproachZone zone;
+  final ZoneInfoModel zone;
   final int occupancy;
 
   const ZoneOccupancyCard({
@@ -30,8 +30,15 @@ class ZoneOccupancyCard extends StatelessWidget {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(zone.name.toUpperCase(), style: AppTextStyles.heroLabel),
-              Text(zone.horaires, style: AppTextStyles.smallMuted),
+              Expanded(
+                child: Text(
+                  zone.nom.toUpperCase(),
+                  style: AppTextStyles.heroLabel,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              if (zone.horaires.isNotEmpty)
+                Text(zone.horaires, style: AppTextStyles.smallMuted),
             ],
           ),
           const SizedBox(height: AppConstants.spacingSm),
@@ -54,7 +61,7 @@ class ZoneOccupancyCard extends StatelessWidget {
           const SizedBox(height: AppConstants.spacingSm),
           Text(
             'zone.occupancy_hint'.tr(namedArgs: {
-              'duration': Formatters.formatDuration(zone.avanceMaxMinutes),
+              'duration': Formatters.formatDuration(zone.avanceMaxMin),
             }),
             style: AppTextStyles.smallMuted,
           ),

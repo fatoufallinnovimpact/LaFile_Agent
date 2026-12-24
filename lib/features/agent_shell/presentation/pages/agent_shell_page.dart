@@ -12,11 +12,13 @@ import '../../../../core/widgets/initials_avatar.dart';
 import '../../../../core/widgets/status_chip.dart';
 import '../../../auth/data/models/agent_user_model.dart';
 import '../../../auth/domain/bloc/auth_bloc.dart';
+import '../../../balise/domain/bloc/balise_bloc.dart';
 import '../../../balise/presentation/pages/balise_page.dart';
+import '../../../goods/data/models/goods_model.dart';
 import '../../../goods/domain/bloc/goods_bloc.dart';
 import '../../../goods/presentation/pages/goods_list_page.dart';
-import '../../../operations/domain/bloc/operations_bloc.dart';
 import '../../../pickup/presentation/pages/pickup_page.dart';
+import '../../../zone/domain/bloc/zone_bloc.dart';
 import '../../../zone/presentation/pages/zone_page.dart';
 import '../../domain/bloc/agent_shell_bloc.dart';
 import '../widgets/account_sheet.dart';
@@ -50,18 +52,22 @@ class AgentShellPage extends StatelessWidget {
     final user = authState.user;
     final shellState = context.watch<AgentShellBloc>().state;
     final goodsState = context.watch<GoodsBloc>().state;
-    final opsState = context.watch<OperationsBloc>().state;
+    final zoneState = context.watch<ZoneBloc>().state;
+    final baliseState = context.watch<BaliseBloc>().state;
 
     final allowed = user.allowedModes;
     final activeMode = allowed.contains(shellState.activeMode)
         ? shellState.activeMode
         : allowed.first;
 
+    final readyGoodsCount =
+        goodsState.items.where((g) => g.status == GoodsStatus.prete).length;
+
     final badgeCounts = <AgentMode, int>{
       AgentMode.goods: goodsState.pendingCount,
-      AgentMode.zone: opsState.zoneBadgeCount,
-      AgentMode.pickup: opsState.pickupBadgeCount,
-      AgentMode.balise: opsState.baliseBadgeCount,
+      AgentMode.zone: zoneState.badgeCount,
+      AgentMode.pickup: readyGoodsCount,
+      AgentMode.balise: baliseState.badgeCount,
     };
 
     return Scaffold(
@@ -72,7 +78,9 @@ class AgentShellPage extends StatelessWidget {
           children: [
             AgentHeader(
               title: activeMode.pageTitle,
-              subtitle: '${user.name}, ${user.site}',
+              subtitle: user.site.isNotEmpty
+                  ? '${user.name}, ${user.site}'
+                  : user.name,
               leading: const _LiveClockText(),
               trailing: Row(
                 mainAxisSize: MainAxisSize.min,
